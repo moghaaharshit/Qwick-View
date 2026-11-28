@@ -1,0 +1,1800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qwick View Property Listing</title>
+
+  <!-- MapLibre GL JS -->
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <!-- Firebase compat SDKs: Firestore -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <!-- React CDN -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body, #root { width: 100%; height: 100%; margin: 0; }
+    body {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101820;
+      color: #f8fafc;
+      overflow: hidden;
+    }
+
+    .main-navbar {
+      position:fixed; z-index:30; top:0; left:0; right:0; height:62px;
+      display:flex; align-items:center; gap:24px; padding:0 2.5%;
+      background:rgba(255,255,255,.97); color:#25283a; border-bottom:1px solid #e7e8ef;
+      box-shadow:0 2px 12px rgba(15,23,42,.04); white-space:nowrap;
+    }
+    .nav-brand { display:flex; align-items:center; gap:10px; min-width:245px; color:#24283a; }
+    .nav-brand-icon { width:32px; height:32px; display:grid; place-items:center; border-radius:10px; background:#5148dc; color:#fff; font-size:17px; }
+    .nav-brand-name { font-size:13px; line-height:1.05; font-weight:850; letter-spacing:-.2px; }
+    .nav-brand-sub { margin-top:3px; font-size:9px; letter-spacing:2px; color:#71738a; }
+    .nav-links { display:flex; align-items:center; gap:4px; flex:1; min-width:0; }
+    .nav-link { border:0; background:transparent; color:#5e6074; border-radius:20px; padding:9px 13px; font:500 13px inherit; font-size:13px; cursor:pointer; }
+    .nav-link:hover,.nav-link.active { background:#f0efff; color:#39338f; }
+    .nav-right { display:flex; align-items:center; gap:10px; margin-left:auto; }
+    .nav-compare,.nav-admin { border:0; border-radius:10px; padding:9px 13px; font-size:12px; cursor:pointer; }
+    .nav-compare { color:#34364a; background:#f5f5fa; }
+    .nav-admin { color:#fff; background:#5148dc; font-weight:700; }
+    .nav-admin.unlocked { background:#16a34a; color:#fff; }
+    .admin-dialog { width:min(390px,100%); padding:24px; border-radius:18px; background:#101b2b; color:#fff; border:1px solid rgba(255,255,255,.16); box-shadow:0 25px 90px rgba(0,0,0,.55); }
+    .admin-dialog input { width:100%; margin:14px 0 10px; padding:12px; border-radius:9px; border:1px solid #475569; background:#07111f; color:#fff; }
+    .admin-error { color:#fca5a5; font-size:12px; min-height:17px; }
+    .admin-submit { width:100%; padding:11px; border:0; border-radius:9px; background:#5148dc; color:white; font-weight:700; cursor:pointer; }
+    .nav-mobile-toggle { display:none; margin-left:auto; width:40px; height:40px; border:1px solid #e5e7ef; border-radius:10px; background:#fff; color:#272a3d; font-size:23px; cursor:pointer; }
+    .nav-mobile-menu { display:none; }
+    @media(max-width:900px) {
+      .main-navbar { gap:10px; padding:0 12px; }
+      .nav-brand { min-width:auto; }
+      .nav-brand-sub { display:none; }
+      .nav-links { overflow-x:auto; scrollbar-width:none; }
+      .nav-links::-webkit-scrollbar { display:none; }
+      .nav-link { padding:9px 10px; font-size:12px; }
+      .nav-right { gap:5px; }
+    }
+    @media(max-width:600px) {
+      .main-navbar { height:58px; padding:0 12px; gap:8px; }
+      .app { height:calc(100% - 58px) !important; margin-top:58px !important; }
+      .nav-brand-name { font-size:11px; }
+      .nav-brand-icon { width:29px; height:29px; }
+      .nav-links, .nav-right { display:none; }
+      .nav-mobile-toggle { display:grid; place-items:center; }
+      .nav-mobile-menu { display:flex; position:absolute; top:58px; left:0; right:0; padding:10px 12px 14px; flex-direction:column; gap:5px; background:rgba(255,255,255,.99); border-bottom:1px solid #e7e8ef; box-shadow:0 12px 22px rgba(15,23,42,.12); white-space:normal; }
+      .nav-mobile-menu .nav-link { width:100%; text-align:left; padding:12px 14px; border-radius:9px; font-size:14px; }
+      .nav-mobile-menu .nav-compare, .nav-mobile-menu .nav-admin { width:100%; text-align:left; padding:12px 14px; margin-top:3px; }
+    }
+
+    .catalog-page { position:fixed; z-index:20; top:62px; left:0; right:0; bottom:0; overflow:auto; background:#fafaff; color:#171a2c; padding:38px 2.55% 42px; }
+    .catalog-eyebrow { font-size:11px; letter-spacing:1.7px; font-weight:700; margin-bottom:10px; }
+    .catalog-title { margin:0 0 24px; font-size:28px; line-height:1.2; letter-spacing:-1px; color:#171a2c; }
+    .catalog-filters { display:flex; flex-wrap:wrap; gap:9px; margin-bottom:24px; }
+    .catalog-filters input,.catalog-filters select { height:37px; min-width:165px; border:1px solid #dedfeb; border-radius:10px; background:#fff; color:#3f4358; padding:0 12px; font:inherit; font-size:13px; }
+    .catalog-filters input { width:256px; }
+    .catalog-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
+    .catalog-card { overflow:hidden; border:1px solid #e7e8f0; border-radius:15px; background:#fff; color:#171a2c; text-align:left; padding:0; box-shadow:0 2px 6px rgba(20,25,50,.02); }
+    .catalog-card:hover { background:#fff; transform:translateY(-2px); }
+    .catalog-card-image { width:100%; height:230px; display:block; object-fit:cover; background:#fdfdff; }
+    .catalog-card-body { padding:15px; }
+    .catalog-card-name { font-size:16px; font-weight:750; margin-bottom:7px; }
+    .catalog-card-desc { color:#6c7084; font-size:13px; line-height:1.5; min-height:38px; }
+    .catalog-card-meta { display:flex; justify-content:space-between; gap:10px; color:#73778a; font-size:12px; margin-top:12px; }
+    .catalog-empty { min-height:184px; border:1px dashed #dfe1eb; border-radius:15px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:28px; color:#74788d; background:rgba(255,255,255,.55); }
+    .catalog-empty strong { color:#171a2c; font-size:15px; margin-bottom:7px; }
+    .catalog-empty button { border:0; box-shadow:none; background:transparent; color:#5148dc; margin-top:10px; font-size:13px; }
+    @media(max-width:850px) { .catalog-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:600px) { .catalog-page { top:58px; padding:25px 16px; } .catalog-title { font-size:24px; } .catalog-grid { grid-template-columns:1fr; gap:14px; } .catalog-card-image { height:210px; } .catalog-filters input,.catalog-filters select { width:100%; flex:1 1 100%; } }
+
+    .overview-page { position:fixed; z-index:15; top:62px; left:0; right:0; bottom:0; overflow:auto; background:#fafaff; color:#171a2c; padding:58px 4% 42px; }
+    .overview-kicker { color:#5148dc; font-size:11px; letter-spacing:1.8px; font-weight:700; margin-bottom:14px; }
+    .overview-title { max-width:950px; margin:0; color:#1c2032; font-size:clamp(34px,4vw,54px); line-height:1.06; letter-spacing:-2px; font-weight:800; }
+    .overview-subtitle { margin:20px 0 26px; color:#62677c; font-size:18px; }
+    .overview-actions { display:flex; align-items:center; gap:22px; margin-bottom:62px; }
+    .overview-primary { border:0; border-radius:9px; padding:11px 15px; background:#5148dc; color:#fff; font-weight:650; cursor:pointer; }
+    .overview-secondary { border:0; background:transparent; color:#171a2c; cursor:pointer; font-weight:600; }
+    .overview-stats { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:42px; }
+    .overview-stat { min-height:86px; border:1px solid #e0e2ed; border-radius:14px; background:#fff; padding:15px; box-shadow:0 2px 4px rgba(20,25,50,.08); }
+    .overview-stat strong { display:block; font-size:24px; margin-bottom:8px; color:#20243a; }
+    .overview-stat span { font-size:10px; color:#62677c; letter-spacing:.3px; }
+    .overview-lower { display:grid; grid-template-columns:minmax(0,2fr) minmax(280px,1fr); gap:24px; }
+    .overview-section-title { margin:0 0 14px; font-size:18px; font-weight:750; color:#15192c; }
+    .overview-map-slot { height:460px; border-radius:14px; overflow:hidden; position:relative; background:#dce3e8; border:1px solid #e0e2ed; }
+    .overview-map-slot #map { position:absolute; inset:0; }
+    .overview-map-slot .maplibregl-ctrl-top-right { top:10px; right:10px; }
+    .overview-recent-empty { min-height:110px; padding:24px; border:1px dashed #dfe1eb; border-radius:15px; color:#72768a; background:rgba(255,255,255,.55); font-size:14px; line-height:1.5; }
+    @media(max-width:800px) { .overview-page { top:58px; padding:34px 18px; } .overview-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .overview-lower { grid-template-columns:1fr; } .overview-map-slot { height:340px; } .overview-actions { margin-bottom:34px; } }
+    .directory-page { position:fixed; z-index:15; top:62px; left:0; right:0; bottom:0; overflow:auto; background:#fafaff; color:#171a2c; padding:42px 3.45% 50px; }
+    .directory-kicker { color:#5148dc; font-size:11px; letter-spacing:1.8px; font-weight:700; margin-bottom:12px; }
+    .directory-title { font-size:30px; line-height:1.2; margin:0 0 6px; letter-spacing:-.8px; }
+    .directory-subtitle { color:#62677c; font-size:14px; margin:0 0 24px; }
+    .developer-placeholder-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+    .developer-placeholder { height:160px; border:1px solid #e6e7ef; border-radius:15px; background:rgba(255,255,255,.72); }
+    .comparison-top { display:flex; justify-content:space-between; align-items:end; gap:16px; flex-wrap:wrap; }
+    .comparison-actions { display:flex; gap:9px; align-items:center; }
+    .comparison-actions button { border:1px solid #dfe1eb; border-radius:8px; padding:7px 12px; background:#fff; color:#33384c; cursor:pointer; }
+    .comparison-empty { min-height:133px; margin:30px 0 24px; border:1px dashed #dfe1eb; border-radius:15px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:20px; color:#73778b; line-height:1.5; background:rgba(255,255,255,.45); }
+    .comparison-empty strong { color:#171a2c; margin-bottom:5px; }
+    .comparison-search { width:min(290px,100%); border:1px solid #dfe1eb; border-radius:9px; padding:9px 11px; background:transparent; color:#30354a; }
+    @media(max-width:760px){ .directory-page{top:58px;padding:30px 18px;} .developer-placeholder-grid{grid-template-columns:1fr;} .developer-placeholder{height:140px;} .comparison-top{align-items:start;} }
+
+    .app { position: relative; width: 100%; height: calc(100% - 62px); margin-top:62px; }
+    .app.overview-map-hidden { position:fixed; inset:0; width:100%; height:100%; margin:0; z-index:18; overflow:visible; pointer-events:none; opacity:1; }
+    .app.overview-map-hidden > :not(#map) { display:none !important; }
+    .app.overview-map-hidden #map { position:fixed !important; right:auto !important; bottom:auto !important; z-index:19; pointer-events:auto; }
+    #map { position: absolute; inset: 0; }
+    .topbar {
+      position: absolute; z-index: 5; top: 18px; left: 18px;
+      display: flex; align-items: center; gap: 11px;
+      padding: 11px 15px; border: 1px solid rgba(255,255,255,.16);
+      border-radius: 15px; background: rgba(12,20,29,.84);
+      backdrop-filter: blur(14px); box-shadow: 0 8px 30px rgba(0,0,0,.22);
+    }
+    .brand-icon {
+      width: 36px; height: 36px; display: grid; place-items: center;
+      border-radius: 11px; background: linear-gradient(135deg,#2563eb,#06b6d4);
+      font-size: 19px;
+    }
+    .brand-title { font-size: 14px; font-weight: 750; letter-spacing: .1px; }
+    .brand-sub { margin-top: 2px; font-size: 11px; color: #aab8c8; }
+    .status {
+      position: absolute; z-index: 5; left: 18px; bottom: 24px;
+      max-width: min(390px, calc(100% - 36px));
+      padding: 12px 15px; border: 1px solid rgba(255,255,255,.14);
+      border-radius: 13px; background: rgba(12,20,29,.86);
+      backdrop-filter: blur(14px); box-shadow: 0 8px 30px rgba(0,0,0,.2);
+      font-size: 12px; line-height: 1.5; color: #dce6f1;
+    }
+    .status strong { display: block; margin-bottom: 2px; color: white; font-size: 13px; }
+    .controls {
+      position: absolute; z-index: 5; right: 18px; bottom: 24px;
+      display: flex; flex-direction: column; gap: 9px;
+    }
+    button {
+      border: 1px solid rgba(255,255,255,.17); border-radius: 13px;
+      background: rgba(12,20,29,.9); color: white; cursor: pointer;
+      box-shadow: 0 8px 25px rgba(0,0,0,.2); backdrop-filter: blur(12px);
+      transition: transform .15s ease, background .15s ease;
+    }
+    button:hover { background: #1d3348; transform: translateY(-1px); }
+    button:active { transform: scale(.97); }
+    .locate-btn { padding: 13px 15px; font-size: 13px; font-weight: 650; }
+    .small-btn { width: 44px; height: 44px; font-size: 19px; }
+    .permission {
+      position: absolute; z-index: 10; inset: 0; display: grid; place-items: center;
+      padding: 20px; background: rgba(7,13,20,.72); backdrop-filter: blur(7px);
+    }
+    .permission-card {
+      width: min(390px, 100%); padding: 26px; border-radius: 20px;
+      background: #111d2a; border: 1px solid rgba(255,255,255,.12);
+      box-shadow: 0 20px 70px rgba(0,0,0,.45); text-align: center;
+    }
+    .permission-icon {
+      width: 58px; height: 58px; margin: 0 auto 15px; display: grid; place-items: center;
+      border-radius: 18px; background: rgba(37,99,235,.18); font-size: 27px;
+    }
+    .permission-card h2 { margin: 0 0 8px; font-size: 20px; }
+    .permission-card p { margin: 0 0 18px; color: #aab8c8; font-size: 13px; line-height: 1.55; }
+    .primary-btn {
+      width: 100%; padding: 13px 16px; border: 0;
+      background: linear-gradient(135deg,#2563eb,#0891b2);
+      font-weight: 700; font-size: 14px;
+    }
+    .hint { margin-top: 12px; color: #8293a7; font-size: 11px; line-height: 1.5; }
+    .maplibregl-ctrl-group { border-radius: 12px !important; overflow: hidden; }
+    .maplibregl-ctrl-group button { box-shadow: none; }
+    .user-marker {
+      width: 22px; height: 22px; position: relative; border-radius: 50%;
+      background: #2583ff; border: 3px solid #fff;
+      box-shadow: 0 0 0 5px rgba(37,131,255,.22), 0 0 22px rgba(37,131,255,.9);
+    }
+    .user-marker:after {
+      content: ""; position: absolute; inset: -10px; border: 2px solid rgba(37,131,255,.55);
+      border-radius: 50%; animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0% { transform: scale(.65); opacity: .9; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .maplibregl-ctrl-attrib { font-size: 10px !important; }
+
+    /* Cinematic dusk treatment inspired by the supplied real-estate map reference */
+    #map::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background:
+        radial-gradient(ellipse at 50% 42%, transparent 48%, rgba(3,10,20,.18) 100%),
+        linear-gradient(180deg, rgba(7,15,29,.08), transparent 24%, transparent 72%, rgba(3,10,18,.16));
+      mix-blend-mode: multiply;
+    }
+    #map .maplibregl-canvas {
+      filter: saturate(1.42) contrast(1.16) brightness(.98);
+    }
+    .maplibregl-ctrl-top-right { top: 76px; right: 12px; }
+
+
+    .top-actions {
+      position: absolute; z-index: 7; top: 18px; right: 18px;
+      display: flex; gap: 10px; align-items: center;
+    }
+    .add-project-btn {
+      padding: 13px 17px; border: 1px solid rgba(255,255,255,.24);
+      background: linear-gradient(135deg,#f59e0b,#ea580c);
+      color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .1px;
+      box-shadow: 0 8px 28px rgba(234,88,12,.32), 0 8px 25px rgba(0,0,0,.2);
+    }
+    .add-project-btn:hover { background: linear-gradient(135deg,#fbbf24,#f97316); }
+    .center-aim {
+      position: absolute; z-index: 4; left: 50%; top: 50%;
+      width: 42px; height: 42px; transform: translate(-50%,-50%);
+      pointer-events: none; display: grid; place-items: center;
+      filter: drop-shadow(0 2px 5px rgba(0,0,0,.85));
+    }
+    .aim-ring {
+      position: absolute; inset: 4px; border: 2px solid #fff;
+      border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 0 15px rgba(255,190,80,.9);
+    }
+    .aim-ring:before, .aim-ring:after {
+      content: ""; position: absolute; background: #fff;
+      box-shadow: 0 0 5px rgba(0,0,0,.9);
+    }
+    .aim-ring:before { width: 2px; height: 52px; left: 50%; top: 50%; transform: translate(-50%,-50%); }
+    .aim-ring:after { height: 2px; width: 52px; left: 50%; top: 50%; transform: translate(-50%,-50%); }
+    .aim-dot {
+      position: relative; z-index: 1; width: 7px; height: 7px;
+      border-radius: 50%; background: #ffae38; border: 1px solid #fff;
+    }
+    .aim-label {
+      position: absolute; top: 48px; white-space: nowrap;
+      padding: 5px 8px; border-radius: 7px; color: #fff;
+      background: rgba(8,15,24,.82); border: 1px solid rgba(255,255,255,.18);
+      font-size: 10px; font-weight: 700; letter-spacing: .3px;
+    }
+    .project-modal {
+      position: absolute; z-index: 20; inset: 0; display: grid; place-items: center;
+      padding: 18px; background: rgba(3,8,15,.68); backdrop-filter: blur(9px);
+    }
+    .project-dialog {
+      width: min(460px,100%); max-height: min(92vh,760px); overflow: auto;
+      padding: 22px; border-radius: 20px; color: #f8fafc;
+      background: linear-gradient(145deg,rgba(20,34,49,.98),rgba(8,17,28,.98));
+      border: 1px solid rgba(255,255,255,.16);
+      box-shadow: 0 25px 90px rgba(0,0,0,.55);
+    }
+    .dialog-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:17px; }
+    .dialog-title { font-size:19px; font-weight:800; }
+    .dialog-subtitle { color:#9fb0c2; font-size:12px; margin-top:4px; line-height:1.45; }
+    .close-dialog {
+      width:36px; height:36px; border-radius:10px; font-size:20px;
+      display:grid; place-items:center; flex:0 0 auto;
+    }
+    .project-form { display:flex; flex-direction:column; gap:13px; }
+    .form-grid-two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .field-label { display:block; margin-bottom:7px; color:#dce7f2; font-size:12px; font-weight:700; }
+    .project-input, .project-textarea {
+      width:100%; border:1px solid rgba(255,255,255,.14); border-radius:11px;
+      padding:12px 13px; outline:none; background:rgba(3,10,18,.72);
+      color:#fff; font:inherit; font-size:13px;
+    }
+    .project-input:focus, .project-textarea:focus { border-color:#f59e0b; box-shadow:0 0 0 3px rgba(245,158,11,.12); }
+    .project-textarea { min-height:82px; resize:vertical; }
+    .file-picker {
+      padding:12px; border:1px dashed rgba(255,255,255,.28); border-radius:12px;
+      background:rgba(3,10,18,.5); color:#cbd5e1; font-size:12px; width:100%;
+    }
+    .image-preview {
+      width:100%; max-height:150px; object-fit:cover; border-radius:11px;
+      border:1px solid rgba(255,255,255,.15); display:block; margin-top:9px;
+    }
+    .coordinate-box {
+      display:flex; gap:8px; align-items:flex-start; padding:11px 12px;
+      border-radius:11px; background:rgba(245,158,11,.09);
+      border:1px solid rgba(245,158,11,.25); color:#fbd38d;
+      font-size:11px; line-height:1.5;
+    }
+    .submit-project {
+      width:100%; padding:14px 16px; border:0; border-radius:12px;
+      background:linear-gradient(135deg,#f59e0b,#ea580c);
+      color:#fff; font-weight:800; font-size:13px;
+    }
+    .submit-project:disabled { opacity:.55; cursor:not-allowed; }
+    .project-marker-root { position:relative; width:1px; height:1px; cursor:pointer; }
+    .project-marker-card {
+      position:absolute; left:50%; bottom:12px; transform:translateX(-50%);
+      width:190px; padding:7px; display:flex; align-items:center; gap:9px;
+      border-radius:12px; color:#fff; background:#080f18;
+      border:1.5px solid var(--project-accent,#f59e0b);
+      box-shadow:0 0 13px color-mix(in srgb,var(--project-accent,#f59e0b) 55%,transparent),
+                 0 9px 25px rgba(0,0,0,.45);
+      backdrop-filter:blur(8px);
+    }
+    .project-marker-card:after {
+      content:""; position:absolute; left:50%; bottom:-8px; width:12px; height:12px;
+      background:#080f18; border-right:1.5px solid var(--project-accent,#f59e0b);
+      border-bottom:1.5px solid var(--project-accent,#f59e0b); transform:translateX(-50%) rotate(45deg);
+    }
+    .project-marker-thumb {
+      width:47px; height:47px; flex:0 0 47px; object-fit:cover;
+      border-radius:7px; background:linear-gradient(145deg,#64748b,#1e293b);
+      border:1px solid rgba(255,255,255,.2);
+    }
+    .project-marker-name { font-size:11px; font-weight:800; line-height:1.25; overflow-wrap:anywhere; }
+    .project-marker-desc {
+      margin-top:3px; color:#cbd5e1; font-size:9px; line-height:1.3;
+      display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+    }
+    .project-marker-pin {
+      position:absolute; left:50%; top:0; transform:translate(-50%,-50%);
+      width:17px; height:17px; border-radius:50% 50% 50% 0;
+      transform-origin:center; rotate:-45deg;
+      background:var(--project-accent,#f59e0b); border:2px solid white;
+      box-shadow:0 0 0 4px rgba(255,255,255,.12),0 0 18px var(--project-accent,#f59e0b);
+    }
+    .project-marker-pin:after {
+      content:""; position:absolute; width:5px; height:5px; left:4px; top:4px;
+      border-radius:50%; background:#fff;
+    }
+    .project-popup-image { width:100%; max-height:130px; object-fit:cover; border-radius:8px; margin-bottom:8px; }
+    .project-popup-title { font-size:14px; font-weight:800; color:#132033; margin-bottom:4px; }
+    .project-popup-description { font-size:12px; line-height:1.45; color:#425166; }
+    .project-popup-coords { margin-top:7px; font-size:10px; color:#64748b; }
+    .project-popup-google-btn {
+      display:flex; align-items:center; justify-content:center; width:100%;
+      margin-top:11px; padding:9px 12px; border:0; border-radius:8px;
+      background:#2563eb; color:#fff; font-size:12px; font-weight:700;
+      cursor:pointer; text-decoration:none;
+    }
+    .project-popup-google-btn:hover { background:#1d4ed8; }
+
+    #map { transition: width .35s ease; }
+    .app.project-list-open #map { width: 70%; }
+    .app.project-list-open .center-aim { left:35%; }
+    .project-list-panel {
+      position:absolute; z-index:6; top:0; right:0; bottom:0;
+      width:30%; min-width:340px; max-width:520px; overflow:auto;
+      padding:22px 15px 22px; color:#26313b;
+      background:#fff; border-left:1px solid #e5e7eb;
+      box-shadow:-16px 0 42px rgba(15,23,42,.13);
+    }
+    .project-list-heading {
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      margin-bottom:14px; padding:2px 1px 13px; border-bottom:1px solid #edf0f3;
+    }
+    .project-list-eyebrow { display:none; }
+    .project-list-title {
+      font-size:16px; font-weight:750; color:#424242; line-height:1.35;
+      letter-spacing:-.2px;
+    }
+    .project-list-help {
+      color:#818b96; font-size:12px; line-height:1.45; margin:3px 0 0;
+    }
+    .project-list-count {
+      flex:0 0 auto; min-width:34px; padding:6px 8px;
+      border-radius:9px; text-align:center; background:#f1f5f9;
+      border:1px solid #e2e8f0; color:#475569; font-size:11px; font-weight:800;
+    }
+    .project-search-wrap { position:relative; margin-bottom:13px; }
+    .project-search-icon {
+      position:absolute; left:12px; top:50%; transform:translateY(-50%);
+      color:#94a3b8; font-size:16px; pointer-events:none;
+    }
+    .project-search-input {
+      width:100%; height:38px; padding:0 12px 0 35px; outline:none;
+      border:1px solid #e5e7eb; border-radius:10px; background:#fff;
+      color:#1f2937; font-size:12px;
+    }
+    .project-search-input:focus { border-color:#9ca3af; box-shadow:0 0 0 3px rgba(148,163,184,.13); }
+    .project-results-label {
+      display:flex; align-items:center; justify-content:space-between;
+      margin:0 1px 10px; color:#77818b; font-size:10px; font-weight:750;
+      letter-spacing:.35px; text-transform:uppercase;
+    }
+    .project-list-items {
+      display:grid !important;
+      grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+      grid-auto-flow:row;
+      grid-auto-columns:minmax(0,1fr);
+      gap:12px; align-items:stretch;
+      width:100%; min-width:0;
+    }
+    .project-list-items > .project-list-item {
+      grid-column:auto !important;
+      width:100%; min-width:0; max-width:100%;
+    }
+    .project-list-item {
+      position:relative; display:flex; flex-direction:column; align-items:stretch;
+      width:100%; min-width:0; padding:0; overflow:hidden; text-align:left;
+      border:1px solid #e8edf1; border-radius:12px; background:#fff;
+      color:#343a40; box-shadow:0 5px 15px rgba(15,23,42,.075);
+      transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+    }
+    .project-list-item:hover {
+      background:#fff; color:#343a40; border-color:#cbd5e1;
+      box-shadow:0 8px 20px rgba(15,23,42,.12); transform:translateY(-2px);
+    }
+    .project-list-image-wrap {
+      position:relative; display:block; width:100%; height:clamp(92px,9vw,132px);
+      overflow:hidden; background:#e8edf2;
+    }
+    .project-list-thumb {
+      position:absolute; inset:0; display:block; width:100% !important; height:100% !important;
+      min-width:0; min-height:0; max-width:none; max-height:none;
+      margin:0; padding:0; border:0; border-radius:0;
+      object-fit:cover; object-position:center center;
+      background:linear-gradient(145deg,#dbeafe,#cbd5e1);
+    }
+    .project-list-favorite {
+      position:absolute; top:8px; right:8px; width:27px; height:27px;
+      display:grid; place-items:center; border-radius:50%;
+      background:rgba(255,255,255,.96); color:#fff;
+      text-shadow:0 1px 3px rgba(0,0,0,.4);
+      box-shadow:0 2px 7px rgba(15,23,42,.17); font-size:19px; line-height:1;
+    }
+    .project-list-content {
+      min-width:0; display:flex; flex-direction:column; align-items:stretch;
+      padding:9px 9px 10px;
+    }
+    .project-list-name {
+      color:#050505 !important; font-size:12px; font-weight:800; line-height:1.3;
+      min-height:31px; display:-webkit-box; -webkit-line-clamp:2;
+      -webkit-box-orient:vertical; overflow:hidden;
+    }
+    .project-list-description {
+      margin-top:3px; color:#111111 !important; font-size:10px; line-height:1.35;
+      min-height:26px; display:-webkit-box; -webkit-line-clamp:2;
+      -webkit-box-orient:vertical; overflow:hidden;
+    }
+    .project-list-meta {
+      display:flex; align-items:center; flex-wrap:wrap; gap:5px;
+      margin-top:7px; color:#111111 !important; font-size:9px; line-height:1.25;
+    }
+    .project-list-meta span { display:inline-flex; align-items:center; }
+    .project-list-meta span + span { border-left:1px solid #d7dde4; padding-left:5px; }
+    .project-list-price {
+      align-self:flex-end; margin-top:9px; padding:6px 8px;
+      border-radius:7px; background:#f0f0f0; color:#008d79;
+      font-size:11px; font-weight:850; line-height:1.1;
+      max-width:100%; overflow-wrap:anywhere;
+    }
+    .project-list-coords { display:none; }
+    .project-card-actions { display:flex; gap:6px; justify-content:flex-end; margin-top:8px; }
+    .project-card-action {
+      width:29px; height:29px; display:grid; place-items:center;
+      border-radius:8px; border:1px solid #e2e8f0; background:#fff;
+      color:#334155; font-size:14px; cursor:pointer;
+    }
+    .project-card-action.edit:hover { background:#eff6ff; color:#2563eb; border-color:#bfdbfe; }
+    .project-card-action.delete:hover { background:#fef2f2; color:#dc2626; border-color:#fecaca; }
+    .project-list-empty {
+      grid-column:1/-1; padding:25px 16px; text-align:center;
+      border:1px dashed #cbd5e1; border-radius:13px; color:#64748b;
+      font-size:12px; line-height:1.6; background:#f8fafc;
+    }
+    .project-actions { display:flex; flex-direction:row; align-items:center; justify-content:flex-end; gap:8px; }
+    .project-list-toggle {
+      padding:11px 17px; border:1px solid rgba(255,255,255,.2);
+      background:#17212b; color:#fff; font-size:12px; font-weight:800;
+    }
+    .project-list-toggle:hover { background:#20364b; }
+    @media (max-width: 700px) {
+      .app.project-list-open #map { width:100%; height:50%; }
+      .app.project-list-open .center-aim { left:50%; top:25%; }
+      .project-list-panel {
+        top:auto; left:0; right:0; bottom:0; width:100%; max-width:none; min-width:0;
+        height:50%; padding:12px 11px 14px;
+        border-left:0; border-top:1px solid #e5e7eb;
+        box-shadow:0 -12px 34px rgba(15,23,42,.12);
+      }
+      .app.project-list-open .top-actions { top:12px; right:12px; }
+      .project-actions { flex-direction:row; align-items:center; gap:6px; }
+      .add-project-btn, .project-list-toggle { padding:10px 11px; font-size:11px; white-space:nowrap; }
+      .project-list-heading { margin-bottom:10px; padding-bottom:9px; }
+      .project-list-title { font-size:14px; }
+      .project-list-help { display:none; }
+      .project-list-items { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:9px; }
+      .project-list-image-wrap { height:clamp(88px,25vw,126px); }
+      .project-list-content { padding:8px; }
+      .project-list-name { font-size:11px; min-height:29px; }
+      .project-list-description { font-size:9px; min-height:23px; }
+      .project-list-meta { font-size:8px; gap:4px; }
+      .project-list-price { font-size:10px; padding:5px 7px; }
+      .project-search-wrap { margin-bottom:9px; }
+      .project-results-label { margin-bottom:7px; }
+      .form-grid-two { grid-template-columns:1fr; }
+    }
+
+    @media (max-width: 600px) {
+      .top-actions { top:12px; right:12px; }
+      .add-project-btn { padding:11px 12px; font-size:12px; }
+      .topbar { max-width:calc(100% - 150px); }
+      .project-dialog { padding:18px; }
+      .project-marker-card { width:158px; }
+      .project-marker-thumb { width:40px; height:40px; flex-basis:40px; }
+      .aim-label { font-size:9px; }
+    }
+
+
+    #map { transition: width .35s ease; }
+    .app.project-list-open #map { width: 70%; }
+    .app.project-list-open .center-aim { left:35%; }
+    .project-list-panel {
+      position: absolute; z-index: 6; top: 0; right: 0; bottom: 0;
+      width: 30%; min-width: 340px; max-width: 520px; overflow: auto;
+      padding: 82px 15px 24px; color:#17212b;
+      background:linear-gradient(180deg,#f8fafc 0%,#ffffff 180px);
+      border-left:1px solid #e2e8f0;
+      box-shadow:-18px 0 45px rgba(15,23,42,.12);
+    }
+    .project-list-heading {
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+      margin-bottom:13px; padding-bottom:14px; border-bottom:1px solid #e8edf2;
+    }
+    .project-list-eyebrow {
+      color:#0f9b79; font-size:9px; font-weight:900; letter-spacing:1.25px;
+      text-transform:uppercase; margin-bottom:5px;
+    }
+    .project-list-title { font-size:22px; font-weight:850; letter-spacing:-.65px; color:#111827; line-height:1.1; }
+    .project-list-count {
+      min-width:42px; padding:8px 10px; border-radius:11px; text-align:center;
+      background:#e8f7f1; border:1px solid #c7eadc; color:#07815f; font-size:12px; font-weight:900;
+    }
+    .project-list-help { color:#64748b; font-size:11px; line-height:1.5; margin:6px 0 14px; }
+    .project-search-wrap { position:relative; margin-bottom:14px; }
+    .project-search-icon {
+      position:absolute; left:12px; top:50%; transform:translateY(-50%);
+      color:#94a3b8; font-size:15px; pointer-events:none;
+    }
+    .project-search-input {
+      width:100%; height:40px; padding:0 12px 0 36px; outline:none;
+      border:1px solid #e2e8f0; border-radius:11px; background:#fff;
+      color:#17212b; font-size:12px; box-shadow:0 2px 6px rgba(15,23,42,.035);
+    }
+    .project-search-input:focus { border-color:#6ac5a7; box-shadow:0 0 0 3px rgba(16,185,129,.1); }
+    .project-results-label {
+      display:flex; align-items:center; justify-content:space-between;
+      margin:0 1px 10px; color:#64748b; font-size:10px; font-weight:750;
+      letter-spacing:.45px; text-transform:uppercase;
+    }
+    .project-list-items { display:flex; flex-direction:column; gap:12px; }
+    .project-list-item {
+      width:100%; display:flex; gap:10px; align-items:stretch; text-align:left;
+      padding:8px; min-height:106px; border-radius:10px;
+      background:#ffffff;
+      border:1px solid #e5e7eb; color:#17212b;
+      box-shadow:0 4px 14px rgba(15,23,42,.08); backdrop-filter:none;
+    }
+    .project-list-item:hover { background:#ffffff; border-color:#cbd5e1; box-shadow:0 7px 20px rgba(15,23,42,.2); }
+    .project-list-thumb {
+      width:40%; min-width:92px; max-width:138px; min-height:88px; flex:0 0 40%;
+      border-radius:7px; object-fit:cover; object-position:center; align-self:stretch;
+      background:linear-gradient(145deg,#52677a,#182536);
+    }
+    .project-list-content { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; padding:2px 2px 1px 0; }
+    .project-list-price { color:#b7df18; font-size:15px; font-weight:850; line-height:1.2; margin-bottom:5px; }
+    .project-list-name { font-size:12px; font-weight:650; line-height:1.25; color:#f8fafc; }
+    .project-list-description {
+      margin-top:5px; color:#aab4ba; font-size:12px; line-height:1.45;
+      display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+    }
+    .project-list-meta {
+      display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+      border-top:1px solid rgba(255,255,255,.12); margin-top:7px; padding-top:6px;
+      color:#d3dadd; font-size:11px; line-height:1.3;
+    }
+    .project-list-meta span { white-space:nowrap; }
+    .project-list-coords { display:none; }
+    .project-card-actions { display:flex; gap:6px; justify-content:flex-end; margin-top:8px; }
+    .project-card-action {
+      width:29px; height:29px; display:grid; place-items:center;
+      border-radius:8px; border:1px solid #e2e8f0; background:#fff;
+      color:#334155; font-size:14px; cursor:pointer;
+    }
+    .project-card-action.edit:hover { background:#eff6ff; color:#2563eb; border-color:#bfdbfe; }
+    .project-card-action.delete:hover { background:#fef2f2; color:#dc2626; border-color:#fecaca; }
+    .project-list-empty {
+      padding:30px 18px; text-align:center; border:1px dashed #cbd5e1;
+      border-radius:14px; color:#64748b; font-size:12px; line-height:1.65; background:#fff;
+    }
+    .project-actions { display:flex; flex-direction:row; align-items:center; justify-content:flex-end; gap:8px; }
+    .project-list-toggle {
+      padding:11px 17px; border:1px solid rgba(255,255,255,.2);
+      background:#17212b; color:#fff; font-size:12px; font-weight:800;
+    }
+    .project-list-toggle:hover { background:#20364b; }
+    .project-list-close {
+      width:35px; height:35px; border-radius:10px; font-size:18px;
+      display:grid; place-items:center; box-shadow:none;
+    }
+    @media (max-width: 700px) {
+      .app.project-list-open #map { width:100%; height:56%; }
+      .app.project-list-open .center-aim { left:50%; top:28%; }
+      .project-list-panel {
+        top:auto; left:0; right:0; bottom:0; width:100%; max-width:none; min-width:0; height:44%;
+        padding:18px 12px 16px; border-left:0; border-top:1px solid rgba(255,255,255,.13);
+        box-shadow:0 -15px 40px rgba(0,0,0,.3);
+      }
+      .app.project-list-open .top-actions { top:12px; right:12px; }
+      .project-actions { flex-direction:row; align-items:center; gap:6px; }
+      .add-project-btn, .project-list-toggle { padding:10px 11px; font-size:11px; white-space:nowrap; }
+      .project-list-title { font-size:17px; }
+      .project-list-items { display:flex; flex-direction:column; gap:9px; }
+      .project-list-item { min-height:0; padding:0; flex-direction:column; }
+      .project-list-image-wrap { flex:0 0 auto; width:100%; min-width:0; height:clamp(130px,42vw,190px); min-height:0; }
+      .project-list-thumb { min-height:0; }
+      .project-list-content { width:100%; padding:10px 11px 11px; }
+      .project-list-name { font-size:14px; }
+      .project-list-description { font-size:10px; }
+      .project-list-meta { font-size:9px; gap:6px; margin-top:6px; padding-top:6px; }
+      .project-list-price { font-size:13px; margin-bottom:4px; }
+      .project-list-title { font-size:19px; }
+      .project-list-panel { padding-top:16px; }
+      .form-grid-two { grid-template-columns:1fr; }
+      .project-list-heading { margin-bottom:12px; }
+      .project-list-help { margin-bottom:12px; }
+    }
+
+    @media (max-width: 600px) {
+      .topbar { top: 12px; left: 12px; padding: 9px 12px; }
+      .status { left: 12px; bottom: 14px; max-width: calc(100% - 82px); }
+      .controls { right: 12px; bottom: 14px; }
+      .locate-btn { padding: 12px; font-size: 12px; }
+    }
+  /* Final override: project card image spans the full card width on desktop and mobile */
+    .project-list-items > .project-list-item {
+      display:flex !important;
+      flex-direction:column !important;
+      align-items:stretch !important;
+      width:100% !important;
+      max-width:100% !important;
+      min-width:0 !important;
+      padding:0 !important;
+      gap:0 !important;
+      overflow:hidden !important;
+    }
+    .project-list-item > .project-list-image-wrap {
+      display:block !important;
+      position:relative !important;
+      flex:0 0 auto !important;
+      width:100% !important;
+      max-width:none !important;
+      height:clamp(130px, 13vw, 210px) !important;
+      min-height:0 !important;
+      margin:0 !important;
+      padding:0 !important;
+      border-radius:0 !important;
+      overflow:hidden !important;
+    }
+    .project-list-image-wrap > .project-list-thumb {
+      position:absolute !important;
+      inset:0 !important;
+      display:block !important;
+      width:100% !important;
+      height:100% !important;
+      min-width:0 !important;
+      max-width:none !important;
+      min-height:0 !important;
+      max-height:none !important;
+      flex:none !important;
+      border-radius:0 !important;
+      object-fit:cover !important;
+    }
+    .project-list-item > .project-list-content {
+      width:100% !important;
+      min-width:0 !important;
+      flex:1 1 auto !important;
+      padding:10px 11px 12px !important;
+    }
+    @media (max-width:700px) {
+      .project-list-item > .project-list-image-wrap { height:clamp(110px, 32vw, 170px) !important; }
+    }
+    /* Qwick View branding and clean project-list edge */
+    .project-list-panel {
+      border-left: 0 !important;
+      box-shadow: none !important;
+    }
+    .app.project-list-open #map { border-right: 0 !important; }
+    .project-list-panel::before,
+    .project-list-panel::after { display:none !important; }
+
+    /* Prevent the page background from showing as a dark strip beside the list.
+       The previous min-width on the panel could make it overlap the 70% map. */
+    @media (min-width:701px) {
+      .app.project-list-open #map {
+        width:70% !important;
+        right:auto !important;
+      }
+      .app.project-list-open .project-list-panel {
+        left:70% !important;
+        right:0 !important;
+        width:30% !important;
+        min-width:0 !important;
+        max-width:none !important;
+        margin:0 !important;
+        border:0 !important;
+        box-shadow:none !important;
+      }
+    }
+  
+    #qwick-loader { position:fixed; inset:0; z-index:99999; display:flex; align-items:center; justify-content:center; background:radial-gradient(circle at 50% 35%,#24265b 0%,#11152d 48%,#080b18 100%); color:#fff; transition:opacity .55s ease, visibility .55s ease; }
+    #qwick-loader.loader-hidden { opacity:0; visibility:hidden; pointer-events:none; }
+    .qwick-loader-inner { display:flex; flex-direction:column; align-items:center; gap:18px; padding:28px; text-align:center; }
+    .qwick-loader-mark { width:76px; height:76px; display:grid; place-items:center; border-radius:23px; background:linear-gradient(135deg,#7168ff,#4138d2); box-shadow:0 12px 45px rgba(94,83,255,.45); font-size:34px; font-weight:800; animation:qwick-pulse 1.25s ease-in-out infinite; }
+    .qwick-loader-title { font-size:clamp(23px,4vw,34px); font-weight:850; letter-spacing:.3px; }
+    .qwick-loader-title span { color:#8e8aff; }
+    .qwick-loader-sub { color:#b9bfdc; font-size:11px; letter-spacing:3px; text-transform:uppercase; }
+    .qwick-loader-track { width:190px; height:4px; overflow:hidden; border-radius:99px; background:rgba(255,255,255,.16); margin-top:4px; }
+    .qwick-loader-progress { height:100%; width:40%; border-radius:99px; background:linear-gradient(90deg,#7770ff,#d6d3ff); animation:qwick-loading 1.1s ease-in-out infinite; }
+    @keyframes qwick-pulse { 0%,100%{transform:translateY(0) scale(1);box-shadow:0 12px 35px rgba(94,83,255,.35)} 50%{transform:translateY(-5px) scale(1.06);box-shadow:0 18px 48px rgba(94,83,255,.65)} }
+    @keyframes qwick-loading { 0%{transform:translateX(-110%)} 100%{transform:translateX(360%)} }
+</style>
+</head>
+<body>
+  <div id="qwick-loader" aria-label="Loading Qwick View Property Listing">
+  <div class="qwick-loader-inner">
+    <div class="qwick-loader-mark">QV</div>
+    <div class="qwick-loader-title">Qwick <span>View</span></div>
+    <div class="qwick-loader-sub">Property Listing</div>
+    <div class="qwick-loader-track"><div class="qwick-loader-progress"></div></div>
+  </div>
+</div>
+<div id="root"></div>
+
+  <script>
+    const h = React.createElement;
+
+    // Firebase Firestore configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyC6roZVhWR0f2XSRTs2VpN2qkiQbdXKt8",
+      authDomain: "qwick-view.firebaseapp.com",
+      projectId: "qwick-view",
+      storageBucket: "qwick-view.firebasestorage.app",
+      messagingSenderId: "171773970467",
+      appId: "1:171773970467:web:f321819bc661fcd47d4996"
+    };
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const PROJECTS_COLLECTION = "projects";
+
+    // Cloudinary unsigned upload: only cloud name + unsigned preset are used in the browser.
+    const CLOUDINARY_CLOUD_NAME = "diavzcw31";
+    const CLOUDINARY_UPLOAD_PRESET = "Qwick View";
+
+    function App() {
+      const [status, setStatus] = React.useState("Waiting for location permission…");
+      const [heading, setHeading] = React.useState("Finding your location");
+      const [showPermission, setShowPermission] = React.useState(true);
+      const [mapReady, setMapReady] = React.useState(false);
+
+      const mapRef = React.useRef(null);
+      const markerRef = React.useRef(null);
+      const watchRef = React.useRef(null);
+      const lastPositionRef = React.useRef(null);
+      const projectMarkersRef = React.useRef([]);
+      const [showProjectForm, setShowProjectForm] = React.useState(false);
+      const [projectName, setProjectName] = React.useState("");
+      const [projectType, setProjectType] = React.useState("new");
+      const [currentView, setCurrentView] = React.useState("map");
+      const [catalogSearch, setCatalogSearch] = React.useState("");
+      const [comparisonSearch, setComparisonSearch] = React.useState("");
+      const [catalogSort, setCatalogSort] = React.useState("newest");
+      const [projectDescription, setProjectDescription] = React.useState("");
+      const [projectCost, setProjectCost] = React.useState("");
+      const [projectSqft, setProjectSqft] = React.useState("");
+      const [projectImage, setProjectImage] = React.useState("");
+      const [projectImageName, setProjectImageName] = React.useState("");
+      const [projectCoords, setProjectCoords] = React.useState(null);
+      const [projects, setProjects] = React.useState([]);
+      const [savingProject, setSavingProject] = React.useState(false);
+      const [saveError, setSaveError] = React.useState("");
+      const [editingProjectId, setEditingProjectId] = React.useState(null);
+      const [showProjectList, setShowProjectList] = React.useState(false);
+      const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+      const [adminUnlocked, setAdminUnlocked] = React.useState(false);
+      const [showAdminLogin, setShowAdminLogin] = React.useState(false);
+      const [adminPassword, setAdminPassword] = React.useState("");
+      const [adminError, setAdminError] = React.useState("");
+      const [projectSearch, setProjectSearch] = React.useState("");
+      const appHostRef = React.useRef(null);
+      const overviewMapSlotRef = React.useRef(null);
+
+      function updateStatus(title, message) {
+        setHeading(title);
+        setStatus(message);
+      }
+
+      function addOrUpdateMarker(lng, lat) {
+        if (!mapRef.current) return;
+        if (!markerRef.current) {
+          const el = document.createElement("div");
+          el.className = "user-marker";
+          markerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
+            .setLngLat([lng, lat])
+            .addTo(mapRef.current);
+        } else {
+          markerRef.current.setLngLat([lng, lat]);
+        }
+      }
+
+      async function uploadProjectImage(dataUrl) {
+        if (!dataUrl) return "";
+        const response = await fetch(dataUrl);
+        const blob = await response.blob();
+        const formData = new FormData();
+        formData.append("file", blob, "qwick-view-project.jpg");
+        formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+        const uploadResponse = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
+          method: "POST",
+          body: formData
+        });
+        const result = await uploadResponse.json();
+        if (!uploadResponse.ok) {
+          throw new Error(result?.error?.message || `Cloudinary upload failed (${uploadResponse.status})`);
+        }
+        if (!result.secure_url) throw new Error("Cloudinary did not return an image URL.");
+        return result.secure_url;
+      }
+
+      async function loadProjectMarkers() {
+        try {
+          const snapshot = await db.collection(PROJECTS_COLLECTION).orderBy("createdAt", "desc").get();
+          const saved = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          projectMarkersRef.current.forEach(marker => marker.remove());
+          projectMarkersRef.current = [];
+          setProjects(saved);
+          saved.forEach(renderProjectMarker);
+          updateStatus("Projects synced", `${saved.length} projects loaded from Firebase Firestore.`);
+        } catch (error) {
+          console.error("Firestore load failed:", error);
+          updateStatus("Firebase connection error", error.message || "Check Firestore rules and Firebase configuration.");
+        }
+      }
+
+      async function deleteProject(project) {
+        if (!window.confirm(`Delete "${project.name}" from the project list?`)) return;
+        try {
+          await db.collection(PROJECTS_COLLECTION).doc(project.id).delete();
+          await loadProjectMarkers();
+          updateStatus("Project deleted", `${project.name} has been removed from Firestore.`);
+        } catch (error) {
+          console.error("Project delete failed:", error);
+          updateStatus("Delete failed", error.message || "Could not delete this project.");
+        }
+      }
+
+      function startEditProject(project) {
+        setEditingProjectId(project.id);
+        setProjectName(project.name || "");
+        setProjectType(project.projectType === "redevelopment" ? "redevelopment" : "new");
+        setProjectDescription(project.description || "");
+        setProjectCost(project.costing || "");
+        setProjectSqft(project.squareFeet || "");
+        setProjectImage(project.image || "");
+        setProjectImageName(project.image ? "Current project image (choose a new file to replace)" : "");
+        setProjectCoords({ lat: project.lat, lng: project.lng });
+        setShowProjectForm(true);
+      }
+
+      function renderProjectMarker(project) {
+        if (!mapRef.current || !project || !Number.isFinite(project.lng) || !Number.isFinite(project.lat)) return;
+
+        const el = document.createElement("div");
+        el.className = "project-marker-root";
+        el.setAttribute("role", "button");
+        el.setAttribute("aria-label", project.name);
+
+        const card = document.createElement("div");
+        card.className = "project-marker-card";
+        card.style.setProperty("--project-accent", project.accent || "#f59e0b");
+
+        const thumb = document.createElement("img");
+        thumb.className = "project-marker-thumb";
+        thumb.alt = "";
+        if (project.image) thumb.src = project.image;
+        else {
+          thumb.style.display = "none";
+          const fallback = document.createElement("div");
+          fallback.className = "project-marker-thumb";
+          fallback.style.display = "grid";
+          fallback.style.placeItems = "center";
+          fallback.textContent = "🏙️";
+          card.appendChild(fallback);
+        }
+
+        const copy = document.createElement("div");
+        copy.style.minWidth = "0";
+        const title = document.createElement("div");
+        title.className = "project-marker-name";
+        title.textContent = project.name;
+        const desc = document.createElement("div");
+        desc.className = "project-marker-desc";
+        desc.textContent = project.description || "Real estate project";
+        copy.appendChild(title);
+        copy.appendChild(desc);
+
+        if (project.image) card.appendChild(thumb);
+        card.appendChild(copy);
+
+        const pin = document.createElement("div");
+        pin.className = "project-marker-pin";
+        pin.style.setProperty("--project-accent", project.accent || "#f59e0b");
+
+        el.appendChild(card);
+        el.appendChild(pin);
+
+        const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+          .setLngLat([project.lng, project.lat])
+          .addTo(mapRef.current);
+
+        el.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const popupContent = document.createElement("div");
+          if (project.image) {
+            const img = document.createElement("img");
+            img.className = "project-popup-image";
+            img.src = project.image;
+            img.alt = project.name;
+            popupContent.appendChild(img);
+          }
+          const popupTitle = document.createElement("div");
+          popupTitle.className = "project-popup-title";
+          popupTitle.textContent = project.name;
+          const popupDesc = document.createElement("div");
+          popupDesc.className = "project-popup-description";
+          popupDesc.textContent = project.description || "No description added.";
+          const popupCoords = document.createElement("div");
+          popupCoords.className = "project-popup-coords";
+          popupCoords.textContent = `${project.lat.toFixed(6)}, ${project.lng.toFixed(6)}`;
+          popupContent.appendChild(popupTitle);
+          popupContent.appendChild(popupDesc);
+          popupContent.appendChild(popupCoords);
+
+          const googleMapsButton = document.createElement("button");
+          googleMapsButton.type = "button";
+          googleMapsButton.className = "project-popup-google-btn";
+          googleMapsButton.textContent = "Open in Google Maps";
+          googleMapsButton.addEventListener("click", (buttonEvent) => {
+            buttonEvent.stopPropagation();
+            const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${project.lat},${project.lng}`)}`;
+            window.open(googleMapsUrl, "_blank", "noopener,noreferrer");
+          });
+          popupContent.appendChild(googleMapsButton);
+
+          new maplibregl.Popup({ closeButton: true, maxWidth: "260px", offset: 18 })
+            .setLngLat([project.lng, project.lat])
+            .setDOMContent(popupContent)
+            .addTo(mapRef.current);
+        });
+
+        projectMarkersRef.current.push(marker);
+      }
+
+      function openProjectForm() {
+        setEditingProjectId(null);
+        setProjectName(""); setProjectType("new"); setProjectDescription(""); setProjectCost(""); setProjectSqft("");
+        setProjectImage(""); setProjectImageName("");
+        setSaveError("");
+        if (!mapRef.current || !mapReady) {
+          updateStatus("Map is still loading", "Wait until the map is ready, then add your project.");
+          return;
+        }
+        const center = mapRef.current.getCenter();
+        setProjectCoords({ lng: center.lng, lat: center.lat });
+        setShowProjectForm(true);
+      }
+
+      function closeProjectForm() {
+        setShowProjectForm(false);
+        setEditingProjectId(null);
+        setSavingProject(false);
+        setSaveError("");
+      }
+
+      function handleProjectImage(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+          updateStatus("Invalid image", "Please select a JPG, PNG, WEBP or another image file.");
+          event.target.value = "";
+          return;
+        }
+        if (file.size > 12 * 1024 * 1024) {
+          updateStatus("Image is too large", "Please choose an image smaller than 12 MB.");
+          event.target.value = "";
+          return;
+        }
+
+        setProjectImageName(file.name);
+        const reader = new FileReader();
+        reader.onload = () => {
+          const source = new Image();
+          source.onload = () => {
+            const maxSide = 900;
+            const scale = Math.min(1, maxSide / Math.max(source.width, source.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(source.width * scale));
+            canvas.height = Math.max(1, Math.round(source.height * scale));
+            const context = canvas.getContext("2d");
+            context.drawImage(source, 0, 0, canvas.width, canvas.height);
+            setProjectImage(canvas.toDataURL("image/jpeg", 0.78));
+          };
+          source.onerror = () => updateStatus("Image could not be read", "Try another image file.");
+          source.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+
+      async function addProjectToMap(event) {
+        event.preventDefault();
+        setSaveError("");
+        if (!mapRef.current) {
+          setSaveError("Map is not ready yet. Please wait for the map to finish loading.");
+          return;
+        }
+        const name = projectName.trim();
+        const description = projectDescription.trim();
+        if (!name) return;
+
+        const mapCenter = mapRef.current.getCenter();
+        const center = editingProjectId && projectCoords
+          ? projectCoords
+          : (projectCoords || { lat: mapCenter.lat, lng: mapCenter.lng });
+        const projectId = editingProjectId || `project-${Date.now()}`;
+        const existing = projects.find(item => item.id === editingProjectId);
+        setSavingProject(true);
+
+        try {
+          let imageUrl = projectImage || "";
+          if (projectImage && projectImage.startsWith("data:")) {
+            imageUrl = await uploadProjectImage(projectImage);
+          }
+
+          const project = {
+            name, description, projectType, costing: projectCost, squareFeet: projectSqft,
+            image: imageUrl,
+            lat: center.lat, lng: center.lng,
+            accent: existing?.accent || ["#f59e0b", "#22c55e", "#38bdf8", "#fb7185"][projects.length % 4],
+            createdAt: existing?.createdAt || new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          };
+
+          await db.collection(PROJECTS_COLLECTION).doc(projectId).set(project, { merge: true });
+          setProjectName(""); setProjectDescription(""); setProjectCost(""); setProjectSqft("");
+          setProjectImage(""); setProjectImageName(""); setEditingProjectId(null);
+          setShowProjectForm(false); setSavingProject(false);
+          await loadProjectMarkers();
+          updateStatus(existing ? "Project updated" : "Project added to map", `${project.name} saved to Firebase Firestore.`);
+        } catch (error) {
+          console.error("Project save failed:", error);
+          setSavingProject(false);
+          const message = error.message || "Check Firestore security rules and Cloudinary upload preset.";
+          setSaveError(message);
+          updateStatus("Could not save project", message);
+        }
+      }
+
+      function createMap(lng, lat) {
+        if (mapRef.current) {
+          mapRef.current.flyTo({ center: [lng, lat], zoom: 16.5, pitch: 62, bearing: -18, duration: 1600 });
+          addOrUpdateMarker(lng, lat);
+          return;
+        }
+
+        const map = new maplibregl.Map({
+          container: "map",
+          style: "https://tiles.openfreemap.org/styles/liberty",
+          center: [lng, lat],
+          zoom: 16.5,
+          pitch: 62,
+          bearing: -18,
+          maxPitch: 85,
+          // Avoid requesting very high-resolution tiles that may be missing
+          // for some locations; a small overzoom keeps the map usable.
+          maxZoom: 18.5,
+          minZoom: 3,
+          attributionControl: false
+        });
+
+        mapRef.current = map;
+        map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+
+        map.on("load", () => {
+          // Add real aerial/satellite imagery as the ground layer.
+          // Esri imagery requires visible attribution and is subject to Esri's usage terms.
+          map.addSource("real-satellite", {
+            type: "raster",
+            tiles: [
+              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+            ],
+            tileSize: 256,
+            attribution: "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+            // Many areas have incomplete imagery at z19+. Keep source requests
+            // at z18 and let MapLibre smoothly overzoom instead of showing blanks.
+            maxzoom: 18
+          });
+
+          const originalStyle = map.getStyle();
+          const firstLayerId = originalStyle.layers && originalStyle.layers.length
+            ? originalStyle.layers[0].id
+            : undefined;
+
+          map.addLayer({
+            id: "real-satellite-layer",
+            type: "raster",
+            source: "real-satellite",
+            paint: {
+              "raster-opacity": 1,
+              "raster-saturation": 0.22,
+              "raster-contrast": 0.12,
+              "raster-brightness-min": 0.04,
+              "raster-brightness-max": 0.98,
+              "raster-fade-duration": 0
+            }
+          }, firstLayerId);
+
+          // Keep the aerial photo visible. Hide the flat vector ground/road artwork,
+          // but preserve text labels and the vector building footprints for 3D extrusion.
+          const style = map.getStyle();
+          const sourceName = style.sources.openmaptiles ? "openmaptiles" :
+            Object.keys(style.sources).find(name => style.sources[name].type === "vector");
+
+          (style.layers || []).forEach(layer => {
+            const id = (layer.id || "").toLowerCase();
+            const sourceLayer = (layer["source-layer"] || "").toLowerCase();
+
+            try {
+              if (layer.type === "background") {
+                map.setLayoutProperty(layer.id, "visibility", "none");
+              }
+
+              if (layer.type === "fill" || layer.type === "line") {
+                // The satellite layer supplies ground, parks, water and roads.
+                // Hide flat map fills/lines so they do not cover the imagery.
+                map.setLayoutProperty(layer.id, "visibility", "none");
+              }
+
+              // Preserve labels, but make them readable over aerial imagery.
+              if (layer.type === "symbol" && layer.layout && layer.layout["text-field"]) {
+                map.setPaintProperty(layer.id, "text-color", "#fff4d9");
+                map.setPaintProperty(layer.id, "text-halo-color", "#172332");
+                map.setPaintProperty(layer.id, "text-halo-width", 1.8);
+                map.setPaintProperty(layer.id, "text-halo-blur", 0.4);
+              }
+            } catch (styleError) {
+              console.debug("Optional style adjustment skipped:", layer.id);
+            }
+          });
+
+          if (sourceName) {
+            const layers = style.layers || [];
+            const firstSymbolId = layers.find(layer => layer.type === "symbol")?.id;
+
+            // Add a warm cinematic light effect to major roads, above the satellite imagery.
+            try {
+              map.addLayer({
+                id: "warm-road-glow",
+                source: sourceName,
+                "source-layer": "transportation",
+                type: "line",
+                minzoom: 12,
+                filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary"]]],
+                paint: {
+                  "line-color": "#ffbd65",
+                  "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1.8, 17, 7],
+                  "line-opacity": 0.48,
+                  "line-blur": 5
+                }
+              }, firstSymbolId);
+
+              map.addLayer({
+                id: "warm-road-core",
+                source: sourceName,
+                "source-layer": "transportation",
+                type: "line",
+                minzoom: 12,
+                filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary"]]],
+                paint: {
+                  "line-color": "#ffe0a0",
+                  "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.55, 17, 1.8],
+                  "line-opacity": 0.82
+                }
+              }, firstSymbolId);
+            } catch (roadError) {
+              console.warn("Decorative road lighting unavailable:", roadError);
+            }
+
+            // Colorful, game-inspired 3D building palette with vertical highlights.
+            try {
+              map.addLayer({
+                id: "3d-buildings",
+                source: sourceName,
+                "source-layer": "building",
+                type: "fill-extrusion",
+                minzoom: 13,
+                filter: ["all",
+                  ["!=", ["get", "hide_3d"], true],
+                  ["!=", ["get", "render_height"], null]
+                ],
+                paint: {
+                  "fill-extrusion-color": [
+                    "interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8],
+                    0, "#42677a",
+                    12, "#5b8990",
+                    28, "#8b9c83",
+                    55, "#c28e69",
+                    100, "#e0b77b",
+                    180, "#e6d2a1"
+                  ],
+                  "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8],
+                  "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+                  "fill-extrusion-opacity": 0.94,
+                  "fill-extrusion-vertical-gradient": true
+                }
+              }, firstSymbolId);
+            } catch (err) {
+              console.warn("3D building layer could not be added:", err);
+            }
+          }
+
+          // Warm sun direction for a game-like late-afternoon appearance.
+          try {
+            if (typeof map.setLight === "function") {
+              map.setLight({
+                anchor: "viewport",
+                color: "#ffe0b0",
+                intensity: 0.55,
+                position: [1.2, 210, 35]
+              });
+            }
+          } catch (lightError) {
+            console.debug("Optional map lighting unavailable:", lightError);
+          }
+
+          try {
+            map.setFog({
+              "color": "#b8c4cc",
+              "high-color": "#f4c18e",
+              "space-color": "#162536",
+              "horizon-blend": 0.08,
+              "star-intensity": 0
+            });
+          } catch (fogError) {
+            // Fog is optional on older MapLibre/style combinations.
+          }
+
+          addOrUpdateMarker(lng, lat);
+          loadProjectMarkers();
+          setMapReady(true);
+          updateStatus("Satellite 3D view active", "Real aerial imagery with colorful 3D building overlays. GPS marker shows your current position.");
+        });
+        map.on("error", (event) => {
+          console.warn("Map/tile error:", event.error || event);
+          const message = event.error && event.error.message ? event.error.message : "";
+          if (/tile|raster|imagery/i.test(message)) {
+            updateStatus(
+              "Some map tiles could not load",
+              "Check your internet connection. The map is limited to a stable imagery zoom level to reduce missing tiles."
+            );
+          }
+        });
+      }
+
+      function handlePosition(position) {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        lastPositionRef.current = { lat, lng };
+
+        if (!mapRef.current) {
+          createMap(lng, lat);
+        } else {
+          addOrUpdateMarker(lng, lat);
+        }
+
+        const accuracy = Math.round(position.coords.accuracy || 0);
+        updateStatus("Live location active", `GPS accuracy: approximately ${accuracy} m. Your position may update as you move.`);
+      }
+
+      function handleLocationError(error) {
+        let message = "Could not get your location. Please check your device location settings.";
+        if (error.code === 1) message = "Location permission was denied. Allow location access in your browser and try again.";
+        if (error.code === 2) message = "Your location is unavailable. Try enabling GPS or moving near a window.";
+        if (error.code === 3) message = "Location request timed out. Please try again.";
+        updateStatus("Location unavailable", message);
+        setShowPermission(true);
+      }
+
+      function requestLocation() {
+        if (!("geolocation" in navigator)) {
+          updateStatus("GPS not supported", "This browser does not support location detection.");
+          return;
+        }
+        if (!window.isSecureContext && location.hostname !== "localhost") {
+          updateStatus("Secure connection required", "Browser location works on HTTPS websites or localhost. Open this page on HTTPS to use GPS.");
+          setShowPermission(true);
+          return;
+        }
+
+        setShowPermission(false);
+        updateStatus("Finding your location", "Waiting for your device GPS…");
+
+        navigator.geolocation.getCurrentPosition(
+          handlePosition,
+          handleLocationError,
+          { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
+        );
+
+        if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
+        watchRef.current = navigator.geolocation.watchPosition(
+          handlePosition,
+          (err) => console.warn("Live location update:", err.message),
+          { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+        );
+      }
+
+      function recenter() {
+        if (lastPositionRef.current && mapRef.current) {
+          const { lat, lng } = lastPositionRef.current;
+          mapRef.current.flyTo({ center: [lng, lat], zoom: 17, pitch: 62, bearing: mapRef.current.getBearing(), duration: 1200 });
+          addOrUpdateMarker(lng, lat);
+        } else {
+          requestLocation();
+        }
+      }
+
+      React.useEffect(() => {
+        if (!mapRef.current) return;
+        const timer = setTimeout(() => {
+          if (mapRef.current) mapRef.current.resize();
+        }, 380);
+        return () => clearTimeout(timer);
+      }, [showProjectList]);
+
+      React.useEffect(() => {
+        const mapElement = document.getElementById("map");
+        const map = mapRef.current;
+        if (!mapElement || !map) return;
+        let observer = null;
+        let timers = [];
+        let raf = 0;
+        const resizeMap = () => {
+          if (!mapRef.current) return;
+          // Force layout to be recalculated before MapLibre measures its canvas.
+          void mapElement.offsetWidth;
+          mapRef.current.resize();
+          mapRef.current.triggerRepaint();
+        };
+        const placeMap = () => {
+          if (currentView === "overview") {
+            const slot = overviewMapSlotRef.current;
+            if (!slot) return;
+            const rect = slot.getBoundingClientRect();
+            mapElement.style.position = "fixed";
+            mapElement.style.left = `${Math.round(rect.left)}px`;
+            mapElement.style.top = `${Math.round(rect.top)}px`;
+            mapElement.style.right = "auto";
+            mapElement.style.bottom = "auto";
+            mapElement.style.width = `${Math.max(1, Math.round(rect.width))}px`;
+            mapElement.style.height = `${Math.max(1, Math.round(rect.height))}px`;
+          } else {
+            // Clear every preview-only inline dimension before measuring the full map.
+            mapElement.style.position = "absolute";
+            mapElement.style.left = "0px";
+            mapElement.style.top = "0px";
+            mapElement.style.right = "0px";
+            mapElement.style.bottom = "0px";
+            mapElement.style.width = "auto";
+            mapElement.style.height = "auto";
+          }
+          cancelAnimationFrame(raf);
+          raf = requestAnimationFrame(() => requestAnimationFrame(resizeMap));
+          // MapLibre can measure the previous hidden/preview dimensions during React's
+          // transition. Re-measure after the browser has committed the new layout.
+          timers.forEach(clearTimeout);
+          timers = [80, 250, 600, 1100].map(delay => setTimeout(resizeMap, delay));
+        };
+        placeMap();
+        if (currentView === "overview" && overviewMapSlotRef.current && window.ResizeObserver) {
+          observer = new ResizeObserver(placeMap);
+          observer.observe(overviewMapSlotRef.current);
+        }
+        window.addEventListener("resize", placeMap);
+        window.addEventListener("scroll", placeMap, true);
+        return () => {
+          if (observer) observer.disconnect();
+          window.removeEventListener("resize", placeMap);
+          window.removeEventListener("scroll", placeMap, true);
+          cancelAnimationFrame(raf);
+          timers.forEach(clearTimeout);
+          if (currentView === "overview") {
+            // Restore the normal full-map geometry as soon as Overview is exited.
+            mapElement.style.position = "absolute";
+            mapElement.style.left = mapElement.style.top = mapElement.style.right = mapElement.style.bottom = "0px";
+            mapElement.style.width = mapElement.style.height = "auto";
+          }
+        };
+      }, [currentView, mapReady]);
+
+      function focusProject(project) {
+        if (!mapRef.current) return;
+        mapRef.current.flyTo({
+          center: [project.lng, project.lat],
+          zoom: Math.max(mapRef.current.getZoom(), 16.5),
+          pitch: 62,
+          duration: 1200
+        });
+      }
+
+      React.useEffect(() => {
+        return () => {
+          if (watchRef.current !== null) navigator.geolocation.clearWatch(watchRef.current);
+          if (mapRef.current) mapRef.current.remove();
+        };
+      }, []);
+
+      return h(React.Fragment, null,
+        h("nav", { className: "main-navbar", "aria-label": "Main navigation" },
+          h("div", { className: "nav-brand" },
+            h("div", { className: "nav-brand-icon" }, "▣"),
+            h("div", null,
+              h("div", { className: "nav-brand-name" }, "QWICKVIEW REALTY"),
+              h("div", { className: "nav-brand-sub" }, "INTELLIGENCE")
+            )
+          ),
+          h("div", { className: "nav-links" },
+            ["Project Map", "Overview", "New Projects", "Redevelopment", "Project Comparison", "Developers"].map((label, index) =>
+              h("button", { key: label, type: "button", className: `nav-link${(label === "Overview" && currentView === "overview" || label === "Project Map" && currentView === "map" || label === "New Projects" && currentView === "new" || label === "Redevelopment" && currentView === "redevelopment" || label === "Project Comparison" && currentView === "comparison" || label === "Developers" && currentView === "developers") ? " active" : ""}`, onClick: () => {
+                if (label === "Overview") { setCurrentView("overview"); setShowProjectList(false); }
+                if (label === "Project Map") { setCurrentView("map"); setShowProjectList(false); }
+                if (label === "New Projects") { setCurrentView("new"); setShowProjectList(false); }
+                if (label === "Redevelopment") { setCurrentView("redevelopment"); setShowProjectList(false); }
+                if (label === "Project Comparison") setCurrentView("comparison");
+                if (label === "Developers") setCurrentView("developers");
+              } }, label)
+            )
+          ),
+          h("div", { className: "nav-right" },
+            h("button", { type: "button", className: "nav-compare", onClick: () => setCurrentView("comparison") }, "⚖ Compare"),
+            h("button", { type: "button", className: "nav-admin", className: `nav-admin${adminUnlocked ? " unlocked" : ""}`, onClick: () => { setAdminPassword(""); setAdminError(""); setShowAdminLogin(true); } }, "▦ Admin Portal")
+          ),
+          h("button", { type: "button", className: "nav-mobile-toggle", "aria-label": mobileMenuOpen ? "Close menu" : "Open menu", "aria-expanded": mobileMenuOpen, onClick: () => setMobileMenuOpen(v => !v) }, mobileMenuOpen ? "×" : "☰"),
+          mobileMenuOpen && h("div", { className: "nav-mobile-menu" },
+            ["Project Map", "Overview", "New Projects", "Redevelopment", "Project Comparison", "Developers"].map((label, index) =>
+              h("button", { key: label, type: "button", className: `nav-link${(label === "Overview" && currentView === "overview" || label === "Project Map" && currentView === "map" || label === "New Projects" && currentView === "new" || label === "Redevelopment" && currentView === "redevelopment" || label === "Project Comparison" && currentView === "comparison" || label === "Developers" && currentView === "developers") ? " active" : ""}`, onClick: () => {
+                if (label === "Overview") { setCurrentView("overview"); setShowProjectList(false); }
+                if (label === "Project Map") { setCurrentView("map"); setShowProjectList(false); }
+                if (label === "New Projects") { setCurrentView("new"); setShowProjectList(false); }
+                if (label === "Redevelopment") { setCurrentView("redevelopment"); setShowProjectList(false); }
+                if (label === "Project Comparison") setCurrentView("comparison");
+                if (label === "Developers") setCurrentView("developers");
+                setMobileMenuOpen(false);
+              } }, label)
+            ),
+            h("button", { type: "button", className: "nav-compare", onClick: () => { setCurrentView("comparison"); setMobileMenuOpen(false); } }, "⚖ Compare"),
+            h("button", { type: "button", className: "nav-admin", className: `nav-admin${adminUnlocked ? " unlocked" : ""}`, onClick: () => { setAdminPassword(""); setAdminError(""); setShowAdminLogin(true); setMobileMenuOpen(false); } }, "▦ Admin Portal")
+          )
+        ),
+        currentView === "overview" && h("main", { className: "overview-page" },
+          h("div", { className: "overview-kicker" }, "MARKET INTELLIGENCE PLATFORM · NAVI MUMBAI, MAHARASHTRA"),
+          h("h1", { className: "overview-title" }, "NAVI MUMBAI REAL ESTATE MARKET INTELLIGENCE"),
+          h("p", { className: "overview-subtitle" }, "Explore. Analyse. Compare. Understand the Market."),
+          h("div", { className: "overview-actions" },
+            h("button", { className: "overview-primary", onClick: () => { setCurrentView("map"); setShowProjectList(false); } }, "♧ Explore the Project Map"),
+            h("button", { className: "overview-secondary", onClick: () => updateStatus("Project Comparison", "Comparison workspace will be available here.") }, "Compare Projects →")
+          ),
+          h("div", { className: "overview-stats" },
+            [[projects.length || "—", "TOTAL PROJECTS TRACKED"], [projects.filter(p => (p.projectType || "new") === "new").length || "—", "NEW DEVELOPMENTS"], [projects.filter(p => p.projectType === "redevelopment").length || "—", "REDEVELOPMENT PROJECTS"], ["—", "DEVELOPERS TRACKED"], ["—", "NODES COVERED"]].map((item, i) => h("div", { className: "overview-stat", key: i }, h("strong", null, item[0]), h("span", null, item[1])))
+          ),
+          h("div", { className: "overview-lower" },
+            h("section", null,
+              h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" } },
+                h("h2", { className: "overview-section-title" }, "Interactive Project Map"),
+                h("button", { className: "overview-secondary", onClick: () => { setCurrentView("map"); setShowProjectList(false); } }, "Open full map →")
+              ),
+              h("div", { className: "overview-map-slot", ref: overviewMapSlotRef }, h("div", { className: "overview-map-placeholder" }, "Loading map preview…"))
+            ),
+            h("section", null,
+              h("h2", { className: "overview-section-title" }, "Recently Added"),
+              projects.length ? projects.slice().sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0)).slice(0, 3).map(project => h("div", { className: "overview-recent-empty", key: project.id, style: { marginBottom: "10px" } }, h("strong", null, project.name), h("div", null, project.description || "Project details available on request."))) : h("div", { className: "overview-recent-empty" }, "No projects published yet. The research team is curating data — everything you see here is entered and verified through the admin portal.")
+            )
+          )
+        ),
+        h("div", { className: (showProjectList ? "app project-list-open" : "app") + (currentView === "overview" ? " overview-map-hidden" : ""), ref: appHostRef },
+        h("div", { id: "map" }),
+        h("div", { className: "topbar" },
+          h("div", { className: "brand-icon" }, "⌖"),
+          h("div", null,
+            h("div", { className: "brand-title" }, "Qwick View"),
+            h("div", { className: "brand-sub" }, "Satellite 3D · Live location")
+          )
+        ),
+        h("div", { className: "top-actions" },
+          h("div", { className: "project-actions" },
+            adminUnlocked && h("button", {
+              className: "add-project-btn",
+              onClick: openProjectForm,
+              disabled: !mapReady,
+              title: "Add a project at the map center"
+            }, "＋ Add Project"),
+            h("button", {
+              className: "project-list-toggle",
+              onClick: () => setShowProjectList(value => !value),
+              title: "Show or hide all added projects"
+            }, showProjectList ? "← Hide Project Lists" : "▤ Project Lists")
+          )
+        ),
+        showProjectList && h("aside", { className: "project-list-panel" },
+          h("div", { className: "project-list-heading" },
+            h("div", null,
+              h("div", { className: "project-list-title" },
+                `${projects.length} Projects`,
+                h("span", { style: { color:"#858585", fontWeight:500 } }, " on this map")
+              ),
+              h("div", { className: "project-list-help" }, "Select a property to view its location on the map.")
+            ),
+            h("div", { className: "project-list-count" }, projects.length)
+          ),
+          h("div", { className: "project-search-wrap" },
+            h("span", { className: "project-search-icon" }, "⌕"),
+            h("input", {
+              className: "project-search-input",
+              type: "search",
+              placeholder: "Search by project name…",
+              value: projectSearch,
+              onChange: event => setProjectSearch(event.target.value),
+              "aria-label": "Search projects"
+            })
+          ),
+          h("div", { className: "project-results-label" },
+            h("span", null, "Available properties"),
+            h("span", null, `${projects.filter(project => (project.name || "").toLowerCase().includes(projectSearch.toLowerCase())).length} results`)
+          ),
+          projects.length === 0
+            ? h("div", { className: "project-list-empty" },
+                h("div", { style: { fontSize:"28px", marginBottom:"8px" } }, "⌂"),
+                h("strong", null, "No projects yet"),
+                h("div", null, "Move the map to a location and select “Add Project” to publish your first property here.")
+              )
+            : projects.filter(project => (project.name || "").toLowerCase().includes(projectSearch.toLowerCase())).length === 0
+              ? h("div", { className: "project-list-empty" }, "No matching projects. Try another name.")
+              : h("div", { className: "project-list-items" },
+                  projects.filter(project => (project.name || "").toLowerCase().includes(projectSearch.toLowerCase())).map(project =>
+                    h("button", {
+                      className: "project-list-item",
+                      key: project.id,
+                      onClick: () => focusProject(project),
+                      title: `Show ${project.name} on map`
+                    },
+                      h("div", { className: "project-list-image-wrap" },
+                        project.image
+                          ? h("img", {
+                            className: "project-list-thumb",
+                            src: project.image,
+                            alt: project.name,
+                            loading: "lazy",
+                            onError: event => {
+                              event.currentTarget.style.display = "none";
+                              const fallback = event.currentTarget.parentElement;
+                              if (fallback) {
+                                fallback.style.background = "linear-gradient(135deg,#334155,#0f172a)";
+                                fallback.style.display = "grid";
+                                fallback.style.placeItems = "center";
+                                fallback.insertAdjacentText("beforeend", "🏙️");
+                              }
+                            }
+                          })
+                          : h("div", { className: "project-list-thumb", style: { display:"grid", placeItems:"center", fontSize:"34px" } }, "🏙️"),
+                        h("span", { className: "project-list-favorite", "aria-hidden": "true" }, "⌖")
+                      ),
+                      h("div", { className: "project-list-content" },
+                        h("div", { className: "project-list-name" }, project.name),
+                        h("div", { className: "project-list-description" }, project.description || "Property details available on request."),
+                        h("div", { className: "project-list-meta" },
+                          project.squareFeet
+                            ? h("span", null, `▣ ${Number(project.squareFeet).toLocaleString("en-IN")} sq.ft.`)
+                            : h("span", null, "▣ Area on request"),
+                          h("span", null, `⌖ ${Number(project.lat).toFixed(3)}, ${Number(project.lng).toFixed(3)}`)
+                        ),
+                        h("div", { className: "project-list-price" },
+                          project.costing !== undefined && project.costing !== ""
+                            ? `₹${Number(project.costing).toLocaleString("en-IN")}`
+                            : "Price on request"
+                        ),
+                        h("div", { className: "project-card-actions" },
+                          h("button", { type:"button", className:"project-card-action edit", title:"Edit project",
+                            onClick:event => { event.stopPropagation(); startEditProject(project); } }, "✎"),
+                          h("button", { type:"button", className:"project-card-action delete", title:"Delete project",
+                            onClick:event => { event.stopPropagation(); deleteProject(project); } }, "🗑")
+                        )
+                      )
+                    )
+                  )
+                )
+        ),
+        adminUnlocked && h("div", { className: "center-aim", "aria-hidden": "true" },
+          h("div", { className: "aim-ring" }),
+          h("div", { className: "aim-dot" }),
+          h("div", { className: "aim-label" }, "PROJECT PLACEMENT CENTER")
+        ),
+        h("div", { className: "controls" },
+          h("button", { className: "locate-btn", onClick: recenter, title: "Go to my current location" }, "◎  My Location"),
+          h("button", { className: "small-btn", onClick: () => mapRef.current && mapRef.current.zoomIn(), title: "Zoom in" }, "+"),
+          h("button", { className: "small-btn", onClick: () => mapRef.current && mapRef.current.zoomOut(), title: "Zoom out" }, "−"),
+          h("button", { className: "small-btn", onClick: () => mapRef.current && mapRef.current.easeTo({ pitch: mapRef.current.getPitch() > 10 ? 0 : 62, duration: 700 }), title: "Toggle 3D view" }, "3D")
+        ),
+        showAdminLogin && h("div", { className:"project-modal", style:{zIndex:60}, onClick:e=>{if(e.target===e.currentTarget)setShowAdminLogin(false);} },
+          h("div", { className:"admin-dialog" },
+            h("div", { className:"dialog-head" }, h("div", null, h("div", {className:"dialog-title"}, "Admin Portal Access"), h("div", {className:"dialog-subtitle"}, "Enter the admin password to enable project controls.")),
+              h("button", {className:"close-dialog", onClick:()=>setShowAdminLogin(false)}, "×")),
+            h("form", {onSubmit:e=>{e.preventDefault(); if(adminPassword === "qwickview123"){setAdminUnlocked(true);setShowAdminLogin(false);setAdminPassword("");setAdminError("");}else{setAdminError("Incorrect password. Please try again.");}}},
+              h("label", {className:"field-label", htmlFor:"admin-password"}, "Password"),
+              h("input", {id:"admin-password", type:"password", autoComplete:"current-password", value:adminPassword, onChange:e=>setAdminPassword(e.target.value), placeholder:"Enter password", autoFocus:true}),
+              h("div", {className:"admin-error"}, adminError),
+              h("button", {className:"admin-submit", type:"submit"}, "Proceed")
+            )
+          )
+        ),
+        showProjectForm && h("div", {
+          className: "project-modal",
+          onClick: (event) => { if (event.target === event.currentTarget) closeProjectForm(); }
+        },
+          h("div", { className: "project-dialog", role: "dialog", "aria-modal": "true", "aria-label": "Add project to map" },
+            h("div", { className: "dialog-head" },
+              h("div", null,
+                h("div", { className: "dialog-title" }, editingProjectId ? "Edit Project" : "Add Project to Map"),
+                h("div", { className: "dialog-subtitle" }, editingProjectId ? "Update project details and save changes." : "Project will be placed at the fixed center aim on your map.")
+              ),
+              h("button", { className: "close-dialog", type: "button", onClick: closeProjectForm, "aria-label": "Close" }, "×")
+            ),
+            h("form", { className: "project-form", onSubmit: addProjectToMap },
+              h("div", null,
+                h("label", { className: "field-label", htmlFor: "project-name" }, "Project Name *"),
+                h("input", {
+                  id: "project-name", className: "project-input", type: "text",
+                  placeholder: "e.g. Mulund Redevelopment", required: true, maxLength: 70,
+                  value: projectName, onChange: event => setProjectName(event.target.value)
+                })
+              ),
+              h("div", null,
+                h("label", { className: "field-label", htmlFor: "project-description" }, "Project Description"),
+                h("textarea", {
+                  id: "project-description", className: "project-textarea",
+                  placeholder: "Add project details, area, configuration, etc.", maxLength: 350,
+                  value: projectDescription, onChange: event => setProjectDescription(event.target.value)
+                })
+              ),
+              h("div", null,
+                h("label", { className: "field-label", htmlFor: "project-type" }, "Project Category *"),
+                h("select", { id: "project-type", className: "project-input", value: projectType, onChange: event => setProjectType(event.target.value), required: true },
+                  h("option", { value: "new" }, "New Project"),
+                  h("option", { value: "redevelopment" }, "Redevelopment")
+                )
+              ),
+              h("div", { className: "form-grid-two" },
+                h("div", null,
+                  h("label", { className: "field-label", htmlFor: "project-cost" }, "Project Cost (₹)"),
+                  h("input", {
+                    id: "project-cost", className: "project-input", type: "number",
+                    min: "0", step: "1", placeholder: "e.g. 8500000",
+                    value: projectCost, onChange: event => setProjectCost(event.target.value)
+                  })
+                ),
+                h("div", null,
+                  h("label", { className: "field-label", htmlFor: "project-sqft" }, "Area (sq. ft.)"),
+                  h("input", {
+                    id: "project-sqft", className: "project-input", type: "number",
+                    min: "0", step: "1", placeholder: "e.g. 6200",
+                    value: projectSqft, onChange: event => setProjectSqft(event.target.value)
+                  })
+                )
+              ),
+              h("div", null,
+                h("label", { className: "field-label", htmlFor: "project-image" }, "Project Image"),
+                h("input", {
+                  id: "project-image", className: "file-picker", type: "file",
+                  accept: "image/*", onChange: handleProjectImage
+                }),
+                projectImage && h("img", { className: "image-preview", src: projectImage, alt: "Project preview" }),
+                projectImageName && h("div", { className: "hint" }, projectImageName)
+              ),
+              h("div", { className: "coordinate-box" },
+                h("span", null, "◎"),
+                h("span", null, `Placement coordinates: ${projectCoords ? `${projectCoords.lat.toFixed(6)}, ${projectCoords.lng.toFixed(6)}` : "Map center"}. Move the map to choose the project location.`)
+              ),
+              saveError && h("div", { className: "hint", style: { color: "#fca5a5", background: "rgba(127,29,29,.22)", border: "1px solid rgba(248,113,113,.35)", borderRadius: "10px", padding: "10px", marginTop: "8px" } }, saveError),
+              h("button", { className: "submit-project", type: "submit", disabled: savingProject || !projectName.trim() },
+                savingProject ? "Saving…" : (editingProjectId ? "Save Changes" : "Add Project to Map")
+              )
+            )
+          )
+        ),
+        currentView === "developers" && h("main", { className:"directory-page" },
+          h("div",{className:"directory-kicker"},"TRACK RECORD INDEX"),
+          h("h1",{className:"directory-title"},"Developers"),
+          h("p",{className:"directory-subtitle"},"Every developer profile is maintained by the research team in the admin portal."),
+          h("div",{className:"developer-placeholder-grid"},[0,1,2].map(i=>h("div",{className:"developer-placeholder",key:i}))
+          )
+        ),
+        currentView === "comparison" && h("main",{className:"directory-page"},
+          h("div",{className:"comparison-top"},
+            h("div",null,
+              h("div",{className:"directory-kicker"},"DEVELOPER PRESENTATIONS"),
+              h("h1",{className:"directory-title"},"Project Comparison"),
+              h("p",{className:"directory-subtitle"},"Compare 2–6 projects side by side — new developments and redevelopments together. Highest-value pricing is highlighted in green.")
+            ),
+            h("div",{className:"comparison-actions"},
+              h("button",{type:"button",onClick:()=>updateStatus("Sections","Comparison sections will be configurable here.")},"Sections"),
+              h("button",{type:"button",onClick:()=>updateStatus("PDF Dossier","Pin projects from the map or project lists to prepare a dossier.")},"⇩ Download PDF Dossier")
+            )
+          ),
+          h("div",{className:"comparison-empty"},
+            h("strong",null,"No projects pinned yet"),
+            h("span",null,"Pin projects from the map, project lists or the pool below, then"),
+            h("span",null,"return here to compare up to six at once.")
+          ),
+          h("input",{className:"comparison-search",type:"search",placeholder:"Search projects to pin...",value:comparisonSearch,onChange:e=>setComparisonSearch(e.target.value)})
+        ),
+        (currentView === "new" || currentView === "redevelopment") && h("main", { className: "catalog-page" },
+          h("div", { className: "catalog-eyebrow", style: { color: currentView === "new" ? "#f04b19" : "#0c9a57" } }, currentView === "new" ? "NEW DEVELOPMENT" : "REDEVELOPMENT"),
+          h("h1", { className: "catalog-title" }, currentView === "new" ? "New Projects" : "Redevelopment Projects"),
+          h("div", { className: "catalog-filters" },
+            h("input", { type:"search", placeholder:"Search name, developer, RERA...", value:catalogSearch, onChange:event=>setCatalogSearch(event.target.value) }),
+            h("select", { defaultValue:"all", onChange:()=>{} }, h("option", { value:"all" }, "All Nodes")),
+            h("select", { value:catalogSort, onChange:event=>setCatalogSort(event.target.value) },
+              h("option", { value:"newest" }, "Sort: Newest"), h("option", { value:"oldest" }, "Sort: Oldest"), h("option", { value:"name" }, "Sort: Name")
+            )
+          ),
+          (() => {
+            const list = projects.filter(project => (project.projectType === "redevelopment" ? "redevelopment" : "new") === currentView && `${project.name || ""} ${project.description || ""}`.toLowerCase().includes(catalogSearch.toLowerCase()));
+            if (catalogSort === "oldest") list.reverse();
+            if (catalogSort === "name") list.sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+            return list.length ? h("div", { className:"catalog-grid" }, list.map(project =>
+              h("button", { key:project.id, type:"button", className:"catalog-card", onClick:()=>{ setCurrentView("map"); setShowProjectList(false); setTimeout(()=>focusProject(project),100); } },
+                project.image ? h("img", { className:"catalog-card-image", src:project.image, alt:project.name }) : h("div", { className:"catalog-card-image", style:{display:"grid",placeItems:"center",fontSize:42,color:"#c5c7d4"} }, "⌂"),
+                h("div", { className:"catalog-card-body" },
+                  h("div", { className:"catalog-card-name" }, project.name),
+                  h("div", { className:"catalog-card-desc" }, project.description || "Project details available on request."),
+                  h("div", { className:"catalog-card-meta" }, h("span", null, project.squareFeet ? `${Number(project.squareFeet).toLocaleString("en-IN")} sq.ft.` : "Area on request"), h("strong", null, project.costing ? `₹${Number(project.costing).toLocaleString("en-IN")}` : "Price on request"))
+                )
+              )
+            )) : h("div", { className:"catalog-empty" },
+              h("strong", null, "Nothing published here yet"),
+              h("span", null, `${currentView === "new" ? "New Projects" : "Redevelopment Projects"} appear the moment you add them from the project map.`),
+              h("button", { type:"button", onClick:()=>setCurrentView("map") }, "Open the project map →")
+            );
+          })()
+        ),
+        showPermission && h("div", { className: "permission" },
+          h("div", { className: "permission-card" },
+            h("div", { className: "permission-icon" }, "📍"),
+            h("h2", null, "Show your 3D location"),
+            h("p", null, "Allow location access to open a satellite-style 3D map centered on your current position."),
+            h("button", { className: "primary-btn", onClick: requestLocation }, "Use my current location"),
+            h("div", { className: "hint" }, "Your browser will ask for permission. Your location is used only in this page.")
+          )
+        )
+        )
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+    window.addEventListener("load", () => {
+      window.setTimeout(() => {
+        const loader = document.getElementById("qwick-loader");
+        if (loader) {
+          loader.classList.add("loader-hidden");
+          window.setTimeout(() => loader.remove(), 600);
+        }
+      }, 3000);
+    });
+  </script>
+</body>
+</html>
